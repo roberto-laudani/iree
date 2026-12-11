@@ -58,54 +58,6 @@ std::optional<CastOpInterface> getDefiningNonI1ExtendingCastOp(Value input) {
   return result;
 }
 
-std::optional<Type> getCastElemType(Value input) {
-  std::optional<CastOpInterface> castOp =
-      getDefiningNonI1ExtendingCastOp(input);
-  if (!castOp) {
-    return std::nullopt;
-  }
-  Type castSrcElemType = getElementTypeOrSelf(castOp.value()->getOperand(0));
-  if (isa<arith::ExtUIOp>(castOp.value())) {
-    int64_t bitWidth = castSrcElemType.getIntOrFloatBitWidth();
-    return IntegerType::get(castOp->getContext(), bitWidth,
-                            IntegerType::SignednessSemantics::Unsigned);
-  }
-  return castSrcElemType;
-}
-
-Value createGenericElementwiseCastOp(
-    OpBuilder &builder, Location loc, Value input, CastOpInterface castOp,
-    ArrayRef<NamedAttribute> attrs,
-    std::optional<IREE::Encoding::EncodingAttr> encoding) {
-  auto inputType = cast<RankedTensorType>(input.getType());
-  SmallVector<AffineMap> maps(
-      2, AffineMap::getMultiDimIdentityMap(inputType.getRank(),
-                                           builder.getContext()));
-  SmallVector<utils::IteratorType> iteratorTypes(inputType.getRank(),
-                                                 utils::IteratorType::parallel);
-  auto elementType = getElementTypeOrSelf(castOp->getResultTypes()[0]);
-  auto castedType = inputType.clone(elementType);
-  SmallVector<OpFoldResult> inputMixedSizes =
-      tensor::getMixedSizes(builder, loc, input);
-  Value init = encoding ? tensor::EmptyOp::create(builder, loc, inputMixedSizes,
-                                                  elementType, *encoding)
-                        : tensor::EmptyOp::create(builder, loc, inputMixedSizes,
-                                                  elementType);
-  return linalg::GenericOp::create(
-             builder, loc, castedType, input, init, maps, iteratorTypes,
-             [&](OpBuilder &b, Location nestedLoc, ValueRange args) {
-               Operation *scalarCast = castOp->clone(
-                   Operation::CloneOptions().withResultTypes({{elementType}}));
-               scalarCast->setLoc(nestedLoc);
-               scalarCast->setOperands(args.take_front(1));
-               b.insert(scalarCast);
-               Value castRes = scalarCast->getResult(0);
-               linalg::YieldOp::create(b, nestedLoc, castRes);
-             },
-             attrs)
-      .getResult(0);
-}
-
 Value sumReduceDimensionSubset(ImplicitLocOpBuilder &rewriter, Value val,
                                Type accETy, ArrayRef<bool> is_reduction) {
   auto context = val.getContext();

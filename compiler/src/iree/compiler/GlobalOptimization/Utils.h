@@ -8,15 +8,10 @@
 
 #include <optional>
 
-#include "iree/compiler/Dialect/Encoding/IR/EncodingOps.h"
+#include "mlir/IR/ImplicitLocOpBuilder.h"
 
 namespace mlir {
-class Type;
-class Value;
 class CastOpInterface;
-class OpBuilder;
-class Location;
-class NamedAttribute;
 } // namespace mlir
 
 namespace mlir::iree_compiler::GlobalOptimization {
@@ -36,17 +31,6 @@ namespace mlir::iree_compiler::GlobalOptimization {
 /// **Note: If the CastOpInterface has been generalized, the return Operation
 ///         is the body CastOpInterface op, not the linalg::GenericOp.
 std::optional<CastOpInterface> getDefiningNonI1ExtendingCastOp(Value input);
-
-/// Returns the source element type of the defining CastOpInterface of `input`,
-/// if there is one. Otherwise return std::nullopt.
-std::optional<Type> getCastElemType(Value input);
-
-/// Create an elementwise identity map linalg::GenericOp that casts the `input`
-/// with the same cast operation as the passed CastOpInterface `castOp`.
-Value createGenericElementwiseCastOp(
-    OpBuilder &builder, Location loc, Value input, CastOpInterface castOp,
-    ArrayRef<NamedAttribute> attrs,
-    std::optional<IREE::Encoding::EncodingAttr> encoding = std::nullopt);
 
 // Reduce the input value along the reduction dimensions.
 Value sumReduceDimensionSubset(ImplicitLocOpBuilder &rewriter, Value val,
